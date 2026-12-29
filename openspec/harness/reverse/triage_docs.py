@@ -11,6 +11,8 @@ import json
 import re
 from pathlib import Path
 
+from review_paths import PROJECT, review_args, output_file, safe_relative
+
 SKIP_TITLE_RE = re.compile(
     r"(?i)\b("
     r"archive|archived|архив|черновик|draft|template|шаблон|"
@@ -165,21 +167,25 @@ def triage(raw_root: Path, batch_size: int) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Triage raw/docs → batches + skip list")
-    parser.add_argument("--raw", default="artifacts/raw/docs")
+    parser.add_argument("--raw", help="Каталог Markdown от корня проекта")
     parser.add_argument("--out", default="artifacts/triage.json")
-    parser.add_argument("--manifest", default="artifacts/manifest.json")
+    parser.add_argument("--manifest", default="artifacts/pages.json")
     parser.add_argument("--batch-size", type=int, default=12)
-    args = parser.parse_args(argv)
+    args = review_args(parser, argv, source=("raw",), local=("out", "manifest"))
 
     if args.batch_size < 1:
         parser.error("--batch-size должен быть больше нуля")
-    raw_root = Path(args.raw)
+    try:
+        raw_root = args.raw or safe_relative(args.review, "artifacts/raw/docs")
+    except ValueError as exc:
+        parser.error(str(exc))
     if not raw_root.is_dir():
         print(f"Нет raw/docs: {raw_root}")
         return 2
 
     result = triage(raw_root, args.batch_size)
-    out = Path(args.out)
+    result["docs_text_root"] = raw_root.relative_to(PROJECT).as_posix()
+    out = output_file(args.review, args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -188,10 +194,10 @@ def main(argv: list[str] | None = None) -> int:
         "batches": result["batches"],
         "page_batch_size": result["page_batch_size"],
         "docs_text_root": result["docs_text_root"],
-        "triage": args.out,
+        "triage": args.out.relative_to(PROJECT).as_posix(),
         "skipped_count": result["skipped_count"],
     }
-    man = Path(args.manifest)
+    man = output_file(args.review, args.manifest)
     man.parent.mkdir(parents=True, exist_ok=True)
     man.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

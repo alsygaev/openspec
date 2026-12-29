@@ -1,4 +1,4 @@
-"""Узкий helper: HTML-документация в inbox/docs → текст для субагентов."""
+"""Узкий helper: Преобразование HTML-документации в текст."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ import json
 import re
 from html import unescape
 from pathlib import Path
+
+from review_paths import review_args, output_file
 
 SKIP_DIRS = {".git", "__pycache__", "node_modules"}
 
@@ -46,7 +48,7 @@ def iter_html(root: Path) -> list[Path]:
     for path in root.rglob("*"):
         if path.is_symlink() or not path.is_file():
             continue
-        if any(p in SKIP_DIRS for p in path.relative_to(root).parts):
+        if any(p in SKIP_DIRS or p == "openspec" for p in path.relative_to(root).parts):
             continue
         if path.suffix.lower() in {".html", ".htm"}:
             files.append(path)
@@ -63,7 +65,7 @@ def prepare(docs_root: Path, out_root: Path) -> dict:
         except OSError:
             continue
         title, text = html_to_text(raw)
-        dest = out_root / rel.with_name(rel.name + ".md")
+        dest = output_file(out_root, out_root / rel.with_name(rel.name + ".md"))
         dest.parent.mkdir(parents=True, exist_ok=True)
         header_title = title or src.stem
         dest.write_text(
@@ -80,7 +82,7 @@ def prepare(docs_root: Path, out_root: Path) -> dict:
         )
 
     index = {"count": len(pages), "pages": pages}
-    (out_root / "index.json").write_text(
+    output_file(out_root, out_root / "index.json").write_text(
         json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     return index
@@ -89,7 +91,7 @@ def prepare(docs_root: Path, out_root: Path) -> dict:
 def is_fresh(docs_root: Path, out_root: Path) -> bool:
     """True если index.json новее всех HTML и count совпадает."""
     index_path = out_root / "index.json"
-    if not index_path.is_file():
+    if index_path.is_symlink() or not index_path.is_file():
         return False
     try:
         index = json.loads(index_path.read_text(encoding="utf-8"))
@@ -111,9 +113,9 @@ def is_fresh(docs_root: Path, out_root: Path) -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="HTML-документация из inbox/docs → текст в artifacts/raw/docs"
+        description="HTML-документация проекта → текст в artifacts/raw/docs"
     )
-    parser.add_argument("--docs", default="inbox/docs", help="Папка с HTML-выгрузкой")
+    parser.add_argument("--docs", default="docs", help="Папка с HTML-выгрузкой")
     parser.add_argument(
         "--out",
         default="artifacts/raw/docs",
@@ -124,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Не перегонять, если index.json свежее всех HTML и count совпадает",
     )
-    args = parser.parse_args(argv)
+    args = review_args(parser, argv, source=("docs",), local=("out",))
 
     docs_root = Path(args.docs)
     if not docs_root.is_dir():

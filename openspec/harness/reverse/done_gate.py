@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+from review_paths import review_args
+
 from check_capabilities import load_manifest_ids
 from quality import check_spec, requirements
 from detect import safe_relative
@@ -56,8 +58,7 @@ def check(root: Path) -> list[str]:
 
 def main():
     parser = argparse.ArgumentParser(description="Проверка комплекта восстановления")
-    parser.add_argument("--review", type=Path, required=True)
-    args = parser.parse_args()
+    args = review_args(parser)
     try:
         errors = check(args.review.resolve(strict=True))
     except (OSError, ValueError, TypeError, AttributeError) as error:

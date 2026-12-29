@@ -7,6 +7,8 @@ import html
 import json
 from collections import Counter
 from pathlib import Path
+
+from review_paths import review_args, output_file
 from typing import Any
 
 VERDICT_RU = {
@@ -189,12 +191,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--findings", default="artifacts/findings.json")
     parser.add_argument("--out", default="reports/drift.html")
     parser.add_argument("--title", default="Отчёт о расхождениях (drift)")
-    args = parser.parse_args(argv)
+    args = review_args(parser, argv, local=("findings", "out"))
 
     data = json.loads(Path(args.findings).read_text(encoding="utf-8"))
     if isinstance(data, list):
         data = {"findings": data}
-    out = Path(args.out)
+    out = output_file(args.review, args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render_html(data, args.title), encoding="utf-8")
     count = len(data.get("findings") or [])

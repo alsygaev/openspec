@@ -7,7 +7,8 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from review_paths import review_args
+
 from quality import CAP
 
 
@@ -33,7 +34,7 @@ def load_manifest_ids(path):
 def main():
     parser = argparse.ArgumentParser(description="Проверка уникальности и путей возможностей")
     parser.add_argument("--manifest", type=Path, default=Path("artifacts/manifest.json"))
-    args = parser.parse_args()
+    args = review_args(parser, local=("manifest",))
     try:
         ids = load_manifest_ids(args.manifest)
     except (OSError, ValueError) as error:

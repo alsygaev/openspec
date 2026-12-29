@@ -9,12 +9,12 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+OPENSPEC = HERE.parent
+PROJECT = OPENSPEC.parent
 LIMIT = 128 * 1024
 SKIP = {
-    ".git", ".hg", ".svn", ".qwen", ".gigacode", ".agents", ".codex",
-    ".idea", ".vscode", ".cache", ".venv", "venv", "node_modules", "vendor",
-    "dist", "build", "target", "obj", ".next", "__pycache__", "coverage",
-    ".pytest_cache", ".tox", ".gradle", ".terraform", "openspec", ".ssh", ".aws",
+    "venv", "node_modules", "vendor", "dist", "build", "target", "obj",
+    "__pycache__", "coverage", "openspec",
 }
 EXT = set(("py js jsx ts tsx mjs cjs vue svelte html htm css rb php rs java kt kts scala "
            "cs fs vb go dart swift m mm h cpp c hpp sql graphql gql proto groovy lua "
@@ -58,7 +58,7 @@ def catalog(root: Path) -> tuple[dict, dict]:
 
 def safe_relative(root: Path, name: str) -> Path:
     p = Path(name)
-    if p.is_absolute() or ".." in p.parts:
+    if p.anchor or ".." in p.parts:
         raise ValueError(f"Нужен относительный путь в пределах проекта: {name}")
     resolved = root / p
     if any((root / part).is_symlink() for part in [p, *p.parents]):
@@ -71,6 +71,8 @@ def walk(root: Path, scopes: list[str], ignore: list[str], notes: list[str]):
         rel = path.relative_to(root)
         name = path.name.lower()
         return (path.is_symlink() or any(p.lower() in SKIP for p in rel.parts)
+                or any(d.startswith(".") and d != ".github" for d in rel.parts[:-1])
+                or (name.startswith(".") and name != ".github" and path.is_dir())
                 or name in SKIP_FILES or name.startswith((".env", "credentials", "secrets.", "secret."))
                 or name.endswith((".key", ".pem", ".min.js", ".min.css"))
                 or any(fnmatch.fnmatchcase(part.as_posix(), x)

@@ -3,7 +3,7 @@
 Мультиязычный обход кода даёт кандидатов для ручной проверки. Для каждого
 распространённого языка есть явный детектор; для остальных — универсальный best-effort
 по сигнатурам вызова маршрутизатора. Evidence Extractor и остальные агенты читают
-`artifacts/evidence/_routes_scan.json` и не зависят от языка.
+`openspec/review/<id>/artifacts/evidence/_routes_scan.json` и не зависят от языка.
 
 Поддерживаемые языки и фреймворки:
 - C# / .NET (ASP.NET Core, WCF-Light, EventReceivers, CQRS-команды, конвенциональные action).
@@ -13,7 +13,7 @@
 - Остальные языки (Ruby/PHP и др.) — универсальный детектор по паттернам маршрутизации.
 
 Использование:
-    python3 openspec/harness/reverse/scan_routes.py --code <корень кода> --out artifacts/evidence/_routes_scan.json
+    python3 openspec/harness/reverse/scan_routes.py --review first-pass --code .
 """
 
 from __future__ import annotations
@@ -24,33 +24,22 @@ import os
 import re
 from pathlib import Path
 
+from review_paths import PROJECT, review_args, output_file
+
 # Служебные каталоги инструментов/VCS и рабочие каталоги самого скилла.
 # Продуктовые каталоги (docs/, tools/, Templates/ и т.п.) НЕ исключаются:
 # в них может лежать реальный код с роутами.
 SKIP_DIRS = {
-    ".git",
-    ".gigacode",
-    ".qwen",
-    ".agents",
-    ".codex",
-    ".idea",
-    ".cursor",
     "node_modules",
-    ".venv",
     "venv",
     "__pycache__",
     "bin",
     "obj",
     "dist",
     "build",
-    ".next",
     "target",
     "vendor",
-    # рабочие каталоги скилла
-    "inbox",
-    "artifacts",
-    "reports",
-    "context",
+    # Все результаты и инструменты находятся под одним корнем.
     "openspec",
 }
 
@@ -235,7 +224,8 @@ def iter_files(root: Path) -> list[Path]:
     files: list[Path] = []
     extensions = CS_EXT | JAVA_EXT | PY_EXT | JS_TS_EXT | GO_EXT | UNIVERSAL_EXT
     for parent, dirs, names in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(parent) / d).is_symlink())
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS
+                          and not (Path(parent) / d).is_symlink())
         for name in sorted(names):
             path = Path(parent) / name
             if (path.suffix.lower() in extensions and not path.is_symlink() and path.is_file()
@@ -780,7 +770,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--code", default=".", help="Корень кода (репо)")
     parser.add_argument("--out", default="artifacts/evidence/_routes_scan.json", help="Выходной JSON")
-    args = parser.parse_args(argv)
+    args = review_args(parser, argv, source=("code",), local=("out",))
 
     code_root = Path(args.code)
     if not code_root.is_dir():
@@ -790,11 +780,11 @@ def main(argv: list[str] | None = None) -> int:
     items = scan_routes(code_root)
     for item in items:
         item["status"] = "candidate"
-    out = Path(args.out)
+    out = output_file(args.review, args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "evidence": items,
-        "meta": {"code_root": ".", "count": len(items), "tool": "scan_routes_multilang"},
+        "meta": {"code_root": args.code.relative_to(PROJECT).as_posix(), "count": len(items), "tool": "scan_routes_multilang"},
     }
     out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"OK: {len(items)} evidence → {out}")

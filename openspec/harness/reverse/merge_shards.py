@@ -10,6 +10,8 @@ import html
 import json
 from collections import Counter
 from pathlib import Path
+
+from review_paths import review_args, output_file
 from typing import Any
 
 from render_html import render_html
@@ -266,11 +268,12 @@ def main(argv: list[str] | None = None) -> int:
         default="all",
         help="Что мержить",
     )
-    args = parser.parse_args(argv)
+    args = review_args(parser, argv, local=("claims_dir", "findings_dir", "out_claims",
+                                            "out_findings", "drift", "drift_html"))
 
     if args.mode in ("all", "claims"):
         claims = dedupe_by_id(load_json_shards(Path(args.claims_dir), "*.json"))
-        out_c = Path(args.out_claims)
+        out_c = output_file(args.review, args.out_claims)
         out_c.parent.mkdir(parents=True, exist_ok=True)
         out_c.write_text(
             json.dumps({"claims": claims, "count": len(claims)}, ensure_ascii=False, indent=2)
@@ -283,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
         findings = dedupe_by_id(load_json_shards(Path(args.findings_dir), "*.json"))
         if not findings:
             raise SystemExit("Нет результатов сверки")
-        out_f = Path(args.out_findings)
+        out_f = output_file(args.review, args.out_findings)
         out_f.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "findings": findings,
@@ -292,14 +295,14 @@ def main(argv: list[str] | None = None) -> int:
         }
         out_f.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-        drift_path = Path(args.drift)
+        drift_path = output_file(args.review, args.drift)
         drift_path.parent.mkdir(parents=True, exist_ok=True)
         drift_path.write_text(render_drift(findings), encoding="utf-8")
-        drift_json = drift_path.with_suffix(".json")
+        drift_json = output_file(args.review, drift_path.with_suffix(".json"))
         drift_json.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
-        drift_html = Path(args.drift_html) if args.drift_html else drift_path.with_suffix(".html")
+        drift_html = output_file(args.review, args.drift_html or drift_path.with_suffix(".html"))
         drift_html.parent.mkdir(parents=True, exist_ok=True)
         drift_html.write_text(render_html(payload), encoding="utf-8")
         print(

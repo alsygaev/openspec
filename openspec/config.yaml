@@ -1,12 +1,14 @@
 schema: spec-driven
 context: |
-  Read openspec/harness/workflow.md and run python3 openspec/harness/run.py inspect
+  Use only this project’s openspec/ directory for skills, rules and planning output.
+  Read openspec/README.md, openspec/harness/workflow.md and the selected
+  openspec/skills/<name>/SKILL.md. Run python3 openspec/harness/run.py inspect
   for the affected scope. Confirm the topology and changed boundaries against
-  evidence. Apply the corresponding checks from profiles.json. Unknown is valid.
+  evidence. Apply the corresponding checks from openspec/harness/profiles.json. Unknown is valid.
   Follow the project's document language, otherwise the request language.
   Keep OpenSpec headings, SHALL/MUST and scenario keywords in English.
   Work on specifications only unless implementation is explicitly requested.
-  Never assume a technology, tracker, deployment model, branch or external store.
+  Never assume a technology, tracker, deployment model, or branch.
 rules:
   proposal:
     - State why, outcomes, non-goals, impact and dependencies. List each affected capability by its exact relative path.
