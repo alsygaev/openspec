@@ -2,9 +2,10 @@ schema: spec-driven
 context: |
   Use only this project’s openspec/ directory for skills, rules and planning output.
   Read openspec/README.md, openspec/harness/workflow.md and the selected
-  openspec/skills/<name>/SKILL.md. Run python3 openspec/harness/run.py inspect
-  for the affected scope. Confirm the topology and changed boundaries against
-  evidence. Apply the corresponding checks from openspec/harness/profiles.json. Unknown is valid.
+  openspec/skills/<name>/SKILL.md. Confirm topology and changed boundaries from
+  evidence. Use openspec/harness/profiles.json to select checks. Unknown is valid.
+  If Python is available, use python3 openspec/harness/run.py inspect to find
+  candidate profiles. Otherwise follow openspec/harness/workflow.md manually.
   Follow the project's document language, otherwise the request language.
   Keep OpenSpec headings, SHALL/MUST and scenario keywords in English.
   Work on specifications only unless implementation is explicitly requested.
@@ -22,4 +23,4 @@ rules:
     - Map each scenario or removal or rename to a profile, a task and an objective check in Verification. Follow openspec/harness/templates/design.md.
   tasks:
     - Use uniquely numbered checkboxes in dependency order. Include how each task will be verified and track cross-boundary checks.
-    - Check the change with openspec/harness/run.py and openspec validate in strict mode.
+    - Follow openspec/harness/quality.md and run the local checks and strict OpenSpec validation when available.

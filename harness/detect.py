@@ -10,7 +10,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OPENSPEC = HERE.parent
-PROJECT = OPENSPEC.parent
+# A standalone Git checkout can itself be named openspec. Avoid scanning sibling
+# projects when a developer runs tests or inspects that checkout from within it.
+_STANDALONE = OPENSPEC.name != "openspec" or (
+    (OPENSPEC / ".git").is_dir() and Path.cwd().resolve().is_relative_to(OPENSPEC)
+)
+PROJECT = OPENSPEC if _STANDALONE else OPENSPEC.parent
 LIMIT = 128 * 1024
 SKIP = {
     "venv", "node_modules", "vendor", "dist", "build", "target", "obj",
@@ -27,9 +32,14 @@ ENTRY = {"main.py", "main.go", "main.rs", "main.c", "main.cpp", "__main__.py", "
 SKIP_FILES = {"yarn.lock", "package-lock.json", "pnpm-lock.yaml", "composer.lock", "cargo.lock"}
 
 
+def spec_dir(root: Path) -> Path:
+    """The toolkit itself is the spec directory when running a standalone checkout."""
+    return OPENSPEC if root == OPENSPEC else safe_relative(root, "openspec")
+
+
 def catalog(root: Path) -> tuple[dict, dict]:
     data = json.loads((HERE / "profiles.json").read_text(encoding="utf-8"))
-    path = root / "openspec/harness.local.json"
+    path = spec_dir(root) / "harness.local.json"
     cfg = {}
     if not path.is_symlink() and path.is_file() and path.resolve().is_relative_to(root):
         cfg = json.loads(path.read_text(encoding="utf-8"))
@@ -81,6 +91,9 @@ def walk(root: Path, scopes: list[str], ignore: list[str], notes: list[str]):
     def error(exc):
         notes.append(f"Не удалось прочитать каталог {Path(exc.filename).relative_to(root)}")
 
+    if root == OPENSPEC:
+        notes.append("Для анализа исходников подключите набор в каталоге openspec/ целевого проекта.")
+        return
     yielded = set()
     for scope in scopes:
         start = safe_relative(root, scope)

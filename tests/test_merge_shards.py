@@ -1,4 +1,4 @@
-"""Регрессионные проверки. Запуск через python3 openspec/tests/test_merge_shards.py."""
+"""Регрессионные проверки. Запуск через python3 tests/test_merge_shards.py."""
 
 from __future__ import annotations
 

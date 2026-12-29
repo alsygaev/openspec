@@ -5,6 +5,7 @@ import argparse
 import json
 import re
 import sys
+from pathlib import Path
 
 from detect import OPENSPEC, PROJECT, analyze, describe, safe_relative
 from quality import check_change, check_spec
@@ -56,7 +57,7 @@ def main():
     inspect.add_argument("--json", action="store_true")
     check = sub.add_parser("check", help="Проверить изменение или основную спецификацию")
     item = check.add_mutually_exclusive_group(required=True)
-    item.add_argument("--spec", help="Относительный путь к основной спецификации")
+    item.add_argument("--spec", help="Путь к основной спецификации от корня проекта или набора")
     item.add_argument("--change", help="Имя активного изменения")
     check.add_argument("--complete", action="store_true", help="Потребовать закрытия всех задач")
     check.add_argument("--expect", action="append", default=[], metavar="PROFILE")
@@ -73,9 +74,12 @@ def main():
         if args.spec:
             if args.complete or args.expect:
                 parser.error("--complete и --expect применимы только к --change")
-            path = safe_relative(root, args.spec)
-            if not path.is_relative_to(OPENSPEC):
-                raise ValueError("Спецификация должна находиться внутри openspec/")
+            relative = Path(args.spec)
+            if relative.parts[:1] == ("openspec",):
+                relative = relative.relative_to("openspec")
+            path = safe_relative(OPENSPEC, relative)
+            if not path.is_file():
+                raise ValueError(f"Файл спецификации отсутствует в каталоге набора: {relative}")
             errors = check_spec(path)
         else:
             errors = check_change(root, args.change, args.complete, args.expect)

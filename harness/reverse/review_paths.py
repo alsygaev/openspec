@@ -1,4 +1,4 @@
-"""Keep every reverse-spec run inside this installation's openspec/review/ directory."""
+"""Keep every reverse-spec run inside the toolkit’s review/ directory."""
 from __future__ import annotations
 
 import re
@@ -7,7 +7,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from detect import PROJECT, safe_relative
+from detect import OPENSPEC, PROJECT, safe_relative
 
 
 def review_args(parser, argv=None, *, source=(), local=()):
@@ -17,7 +17,7 @@ def review_args(parser, argv=None, *, source=(), local=()):
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", args.review):
         parser.error("--review требует имя в kebab-case")
     try:
-        args.review = safe_relative(PROJECT, f"openspec/review/{args.review}")
+        args.review = safe_relative(OPENSPEC, f"review/{args.review}")
         for key in source:
             value = getattr(args, key)
             if value is not None:

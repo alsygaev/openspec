@@ -1,4 +1,4 @@
-"""Run with python3 -m unittest discover -s openspec/tests -v."""
+"""Run with python3 -m unittest discover -s tests -v."""
 import json
 import os
 from pathlib import Path
@@ -213,37 +213,59 @@ class Quality(Sandbox):
 
 
 class Integration(Sandbox):
-    def test_install_and_repeat(self):
-        original = self.put("openspec/config.yaml", "schema: custom\n")
-        self.execute(sys.executable, ROOT / "install.py", ".", "--dry-run")
-        self.assertFalse((self.root / "openspec/harness").exists())
-        self.execute(sys.executable, ROOT / "install.py", ".")
-        self.assertEqual(original.read_text(), "schema: custom\n")
-        self.assertFalse((self.root / "examples").exists())
-        self.assertIn("— 0", self.execute(sys.executable, ROOT / "install.py", "."))
+    def fixture(self, target="openspec"):
+        """Model manual copying in an isolated test project, excluding local project data."""
+        def skip(directory, names):
+            ignored = {".git", "__pycache__", ".pytest_cache"}
+            if Path(directory) == ROOT:
+                ignored.update({"review", "harness.local.json", "changes", "specs"})
+            return ignored
+
+        home = self.root / target
+        shutil.copytree(ROOT, home, ignore=skip)
+        (home / "changes/archive").mkdir(parents=True)
+        (home / "specs").mkdir()
+        return home
+
+    def test_flat_layout(self):
+        for name in ("config.yaml", "README.md", "harness/run.py", "skills", "specs", "changes"):
+            self.assertTrue((ROOT / name).exists(), name)
+        self.assertFalse((ROOT / "openspec").exists())
+        self.assertEqual(len(list((ROOT / "skills").glob("*/SKILL.md"))), 14)
+
+    def test_manual_project_layout(self):
+        home = self.fixture()
+        tool = home / "harness/run.py"
         self.assertEqual({p.name for p in self.root.iterdir()}, {"openspec"})
-        self.assertEqual(len(list((self.root / "openspec/skills").glob("*/SKILL.md"))), 14)
-        tool = self.root / "openspec/harness/run.py"
         self.assertEqual(set(json.loads(self.execute(sys.executable, tool, "inspect", "--json"))["profiles"]), {"core"})
+        self.put("openspec/harness.local.json", json.dumps({"add": ["cli"]}))
+        info = json.loads(self.execute(sys.executable, tool, "inspect", "--json"))
+        self.assertIn("cli", info["profiles"])
+        self.execute(sys.executable, tool, "check", "--spec", "openspec/examples/main/spec.md")
+        self.assertFalse((home / "openspec").exists())
 
-    def test_conflict_preflight(self):
-        old = self.put("openspec/skills/openspec-apply-change/SKILL.md", "local")
-        self.execute(sys.executable, ROOT / "install.py", ".", expected=1)
-        self.assertEqual(old.read_text(), "local")
-        self.assertFalse((self.root / "openspec/config.yaml").exists())
+    def test_standalone_layout(self):
+        home = self.fixture("standalone-copy")
+        self.put("unrelated/data.sql", "select 1")
+        tool = home / "harness/run.py"
+        report = json.loads(self.execute(sys.executable, tool, "inspect", "--json"))
+        self.assertEqual(report["file_count"], 0)
+        self.execute(sys.executable, tool, "check", "--spec", "examples/main/spec.md")
+        shutil.copytree(home / "examples/cli" / CHANGE, home / "changes" / CHANGE)
+        self.execute(sys.executable, tool, "check", "--change", CHANGE, "--expect", "cli")
+        self.execute(sys.executable, tool.parent / "reverse/scan_routes.py")
+        self.assertTrue((home / "review/default/artifacts/evidence/_routes_scan.json").exists())
+        self.assertFalse((self.root / "openspec").exists())
+        self.assertFalse((home / "openspec").exists())
 
-    def test_install_from_active_project(self):
-        self.execute(sys.executable, ROOT / "install.py", ".")
-        for path in ["review/first/result.json", "changes/private/tasks.md", "specs/private/spec.md",
-                     "harness.local.json"]:
-            self.put("openspec/" + path, "private data")
-        destination = self.root / "another project"
-        destination.mkdir()
-        self.execute(sys.executable, self.root / "openspec/install.py", destination)
-        self.assertEqual([p.name for p in destination.iterdir()], ["openspec"])
-        self.assertFalse(any(p.name in {"review", "private", "harness.local.json"}
-                             for p in destination.rglob("*")))
-        self.assertTrue((destination / "openspec/harness/run.py").exists())
+    def test_standalone_checkout_named_openspec(self):
+        home = self.fixture()
+        (home / ".git").mkdir()
+        self.put("sibling/main.py", "import argparse")
+        info = subprocess.check_output(
+            [sys.executable, "harness/run.py", "inspect", "--json"], cwd=home, encoding="utf-8"
+        )
+        self.assertEqual(json.loads(info)["file_count"], 0)
 
     def test_links_and_skills(self):
         for md in [ROOT / "README.md", *H.rglob("*.md"), *(ROOT / "skills").rglob("*.md")]:
@@ -262,8 +284,7 @@ class Integration(Sandbox):
 
     def test_anchor_independent_of_cwd(self):
         project = self.root / "project"
-        project.mkdir()
-        self.execute(sys.executable, ROOT / "install.py", project)
+        self.fixture("project/openspec")
         self.put("project/main.py", "import argparse")
         self.put("outside.sql", "select 1")
         tool = project / "openspec/harness/run.py"
@@ -277,14 +298,14 @@ class Integration(Sandbox):
         self.assertEqual({p.name for p in project.iterdir()}, {"openspec", "main.py"})
 
     def test_review_default_location(self):
-        self.execute(sys.executable, ROOT / "install.py", ".")
+        self.fixture()
         tool = self.root / "openspec/harness/reverse/scan_routes.py"
         self.execute(sys.executable, tool)
         self.assertTrue((self.root / "openspec/review/default/artifacts/evidence/_routes_scan.json").exists())
         self.assertEqual({p.name for p in self.root.iterdir()}, {"openspec"})
 
     def test_review_paths_are_isolated(self):
-        self.execute(sys.executable, ROOT / "install.py", ".")
+        self.fixture()
         script = self.root / "openspec/harness/reverse/scan_routes.py"
         self.execute(sys.executable, script, "--review", "../outside", expected=2)
         self.execute(sys.executable, script, "--out", "../../../outside.json", expected=2)
@@ -294,7 +315,7 @@ class Integration(Sandbox):
 
     @unittest.skipIf(os.name == "nt", "symlink permissions vary")
     def test_review_refuses_link(self):
-        self.execute(sys.executable, ROOT / "install.py", ".")
+        self.fixture()
         (self.root / "openspec/review").symlink_to(self.root, target_is_directory=True)
         self.execute(sys.executable, self.root / "openspec/harness/reverse/scan_routes.py", expected=2)
         self.assertFalse((self.root / "default").exists())
@@ -306,7 +327,7 @@ class Integration(Sandbox):
         self.assertEqual(len({row["id"] for row in rows}), 2)
 
     def test_reverse_flow(self):
-        self.execute(sys.executable, ROOT / "install.py", ".")
+        self.fixture()
         tools = self.root / "openspec/harness/reverse"
         def run(script, *args, expected=0):
             return self.execute(sys.executable, tools / (script + ".py"), "--review", "first", *args,
@@ -338,9 +359,9 @@ class Integration(Sandbox):
         run("merge_shards")
         run("done_gate", expected=1)
 
-    @unittest.skipUnless(shutil.which("openspec"), "OpenSpec CLI not installed")
+    @unittest.skipUnless(shutil.which("openspec"), "OpenSpec CLI unavailable")
     def test_official_cli(self):
-        self.execute(sys.executable, ROOT / "install.py", ".")
+        self.fixture()
         self.execute("openspec", "new", "change", CHANGE, "--json")
         for artifact in ("proposal", "specs", "design", "tasks"):
             detail = json.loads(self.execute("openspec", "instructions", artifact, "--change", CHANGE, "--json"))
@@ -349,12 +370,15 @@ class Integration(Sandbox):
             self.assertEqual(Path(detail["planningHome"]["root"]), self.root)
         for variant in ("cli", "events"):
             shutil.copytree(EXAMPLE / variant / CHANGE, self.root / "openspec/changes" / CHANGE, dirs_exist_ok=True)
+            self.execute(sys.executable, self.root / "openspec/harness/run.py", "check",
+                         "--change", CHANGE, "--expect", variant)
             self.execute("openspec", "validate", CHANGE, "--type", "change", "--strict", "--no-interactive")
         tasks = self.root / "openspec/changes" / CHANGE / "tasks.md"
         tasks.write_text(tasks.read_text(encoding="utf-8").replace("[ ]", "[x]"), encoding="utf-8")
         self.execute("openspec", "archive", CHANGE, "-y")
         self.execute("openspec", "validate", "line-count", "--type", "spec", "--strict", "--no-interactive")
         self.assertEqual(check_spec(self.root / "openspec/specs/line-count/spec.md"), [])
+        self.assertFalse((self.root / "openspec" / "openspec").exists())
 
 
 if __name__ == "__main__":

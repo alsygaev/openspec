@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from detect import catalog, safe_relative
+from detect import catalog, safe_relative, spec_dir
 
 ID = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 CAP = rf"{ID}(?:/{ID})*"
@@ -181,7 +181,8 @@ def check_change(root, name, complete=False, expect=()):
     if not re.fullmatch(ID, name) or name == "archive":
         raise ValueError("Недопустимый идентификатор изменения")
     data, _ = catalog(root)
-    base = safe_relative(root, f"openspec/changes/{name}")
+    home = spec_dir(root)
+    base = safe_relative(home, f"changes/{name}")
     errors = []
     proposal = sections(read(base / "proposal.md", errors),
                         ["Why", "What Changes", "Non-goals", "Capabilities", "Impact"], "proposal", errors)
@@ -223,7 +224,7 @@ def check_change(root, name, complete=False, expect=()):
             errors.append(f"Некорректный путь capability {cap}")
             continue
         found.add(cap)
-        current = safe_relative(root, f"openspec/specs/{cap}/spec.md")
+        current = safe_relative(home, f"specs/{cap}/spec.md")
         main = current.read_text(encoding="utf-8-sig") if current.is_file() else None
         refs = validate_spec(read(path, errors), cap, errors, delta=True, baseline=main)
         traces.update({(cap, *key): value for key, value in refs.items()})
